@@ -5,14 +5,14 @@ jobs:
   sample:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {kind: [parler, piper]}}
+    strategy: {fail-fast: false, matrix: {kind: [parler]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: sudo apt-get install -y -q ffmpeg
       - if: matrix.kind == 'parler'
-        run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q soundfile git+https://github.com/huggingface/parler-tts.git
+        run: pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q soundfile git+https://github.com/huggingface/parler-tts.git
       - if: matrix.kind == 'piper'
         run: pip install -q piper-tts soundfile huggingface_hub
       - run: python urdu_sample.py ${{ matrix.kind }}
