@@ -5,18 +5,11 @@ jobs:
   sample:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {kind: [parler, piper]}}
+    env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
-      - run: sudo apt-get install -y -q ffmpeg
-      - if: matrix.kind == 'parler'
-        run: pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q soundfile git+https://github.com/huggingface/parler-tts.git
-      - if: matrix.kind == 'piper'
-        run: pip install -q piper-tts soundfile huggingface_hub
-      - run: python urdu_sample.py ${{ matrix.kind }}
-      - env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          gh release view samples >/dev/null 2>&1 || gh release create samples --prerelease --title "Voice samples" --notes "Test recordings only" || true
-          gh release upload samples out/*.mp3 --clobber
+      - run: sudo apt-get install -y -q ffmpeg && pip install -q chatterbox-tts soundfile "setuptools<81"
+      - run: python urdu_sample.py
+      - run: gh release upload samples urdu-chatterbox.mp3 --clobber
