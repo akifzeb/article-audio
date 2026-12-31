@@ -1,0 +1,9 @@
+name: Check article source
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s -o a.json -w '%{http_code} %{content_type}\n' "https://public-api.wordpress.com/rest/v1.1/sites/drakifkhan.com/posts/?number=3&order_by=modified&fields=ID,modified,title,URL,author,metadata,content"
+          python3 -c "import json;d=json.load(open('a.json'));print(d.get('found'),d.get('error'));[print(p['ID'],p['modified'],p['URL'],len(p['content']),p.get('metadata'),(p.get('author') or {}).get('name'),p['content'][:120]) for p in d.get('posts',[])]"
