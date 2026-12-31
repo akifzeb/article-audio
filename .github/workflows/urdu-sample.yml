@@ -1,11 +1,11 @@
 name: Urdu voice sample
 on: workflow_dispatch
-permissions: {contents: read}
+permissions: {contents: write}
 jobs:
   sample:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {kind: [parler]}}
+    strategy: {fail-fast: false, matrix: {kind: [parler, piper]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,5 +16,7 @@ jobs:
       - if: matrix.kind == 'piper'
         run: pip install -q piper-tts soundfile huggingface_hub
       - run: python urdu_sample.py ${{ matrix.kind }}
-      - uses: actions/upload-artifact@v4
-        with: {name: 'urdu-${{ matrix.kind }}', path: out/}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh release view samples >/dev/null 2>&1 || gh release create samples --prerelease --title "Voice samples" --notes "Test recordings only" || true
+          gh release upload samples out/*.mp3 --clobber
