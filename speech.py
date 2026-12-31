@@ -1,10 +1,11 @@
 """Turn an article's HTML into clean paragraphs for reading aloud, and into an MP3."""
 import re, subprocess, tempfile, os
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 SKIP_TAGS = ['script','style','svg','figure','table','sup','iframe','video','audio','form','button','aside','code','pre','noscript','header']
 SKIP_CLASS = re.compile(r'akj-|akrat-|akif-cards|sharedaddy|jp-relatedposts|wp-block-embed|wp-block-buttons')
 STOP = re.compile(r'^(references|bibliography|notes|further reading|sources|works cited|level of this article|cite this article)\W*$', re.I)
+JUNK = re.compile(r'\b(Unlike|Like|Reply)\b\W*\d*\W*$|^\d+ \w+ at \d\d?:\d\d')   # pasted Facebook buttons
 NONLATIN = re.compile(r'[\u0590-\u08ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\ufb50-\ufeff]+')
 # How to say things the voice model gets wrong. Extend as needed.
 SAY = [(r'\bRSOP\b','R S O P'), (r'\bIVC\b','I V C'), (r'\be\.g\.,?','for example,'), (r'\bi\.e\.,?','that is,'),
@@ -26,21 +27,36 @@ def paragraphs(content_html, title, author):
     for x in s.find_all(SKIP_TAGS): x.decompose()
     for x in s.find_all(class_=SKIP_CLASS):
         if not x.decomposed: x.decompose()
-    for x in s.find_all('br'): x.replace_with(' ')
-    out = [('h', clean(title).rstrip('.') + '.'), ('h', 'By ' + clean(author) + '.')]
-    for el in s.find_all(['p','h1','h2','h3','h4','h5','li','blockquote']):
-        if el.name in ('li','blockquote') and el.find(['p','li']): continue
-        raw = el.get_text(' ', strip=False)
-        raw = re.sub(r'\s+', ' ', raw).strip()
-        head = el.name[0] == 'h' and el.name != 'header'
+    for x in s.find_all(string=True):
+        if type(x) is NavigableString and '\n' in x: x.replace_with(re.sub(r'\s*\n\s*', ' ', x))
+    # Mark block boundaries, so posts written without paragraph tags are read too.
+    for x in s.find_all('br'): x.replace_with('\x02')
+    for x in s.find_all(['h1','h2','h3','h4','h5','h6']): x.insert(0, '\x01'); x.insert_before('\n'); x.insert_after('\n')
+    for x in s.find_all(['p','div','li','ul','ol','blockquote','section','article','td','tr','dd','dt','hr']): x.insert_before('\n'); x.insert_after('\n')
+    text = re.sub(r'[ \t\r\xa0]+', ' ', s.get_text('').replace('\n', '\x03'))
+    text = re.sub(r'\x02(?:\s|\x03)*\x02[\x02\x03\s]*', '\n', text)          # blank line made of <br><br>
+    text = re.sub(r'(?<=[.!?:"”’])\s*\x02', '\n', text).replace('\x02', ' ').replace('\x03', '\n')
+    ttl = clean(title).rstrip('.')
+    out = [('h', ttl if ttl[-1:] in '?!' else ttl + '.'), ('h', 'By ' + clean(author) + '.')]
+    for raw in text.split('\n'):
+        head = '\x01' in raw
+        raw = re.sub(r'\s+', ' ', raw.replace('\x01', ' ')).strip()
         if STOP.match(raw): break
+        if JUNK.search(raw): continue
         if head: raw = re.sub(r'^\d+(\.\d+)*\.?\s+', '', raw)
-        t = clean(raw)
+        t = re.sub(r'^[*•·_\-–—\s]+|[*_\s]+$', '', clean(raw))
         if len(re.findall(r'[A-Za-z]{2,}', t)) < (1 if head else 2): continue
         if t.rstrip('.').lower() in (clean(title).rstrip('.').lower(), author.lower(), 'by ' + author.lower()): continue
-        if t.startswith('The post ') and 'appeared first on' in t: continue
         if t[-1] not in '.!?:;"”’': t += '.'
-        out.append(('h' if head else 'p', t))
+        for c in chunks(t): out.append(('h' if head else 'p', c))
+    return out
+
+def chunks(t, size=900):
+    """Split a very long paragraph at sentence ends."""
+    out = ['']
+    for x in re.split(r'(?<=[.!?])\s+', t):
+        if out[-1] and len(out[-1]) + len(x) > size: out.append('')
+        out[-1] = (out[-1] + ' ' + x).strip()
     return out
 
 def speak(kokoro, paras, mp3, title, author, voice='af_heart', speed=0.95):
