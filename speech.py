@@ -24,7 +24,11 @@ def clean(t):
 
 def paragraphs(content_html, title, author):
     s = BeautifulSoup(content_html, 'html.parser')
-    for x in s.find_all(SKIP_TAGS): x.decompose()
+    whole = len(s.get_text())
+    for x in s.find_all('table'):                      # old mail-style posts sit inside a layout table
+        if len(x.get_text()) > 0.6 * whole: x.name = 'div'
+    for x in s.find_all(SKIP_TAGS):
+        if not x.decomposed: x.decompose()
     for x in s.find_all(class_=SKIP_CLASS):
         if not x.decomposed: x.decompose()
     for x in s.find_all(string=True):

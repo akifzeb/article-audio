@@ -1,0 +1,20 @@
+name: Urdu voice sample
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {kind: [parler, piper]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: sudo apt-get install -y -q ffmpeg
+      - if: matrix.kind == 'parler'
+        run: pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q soundfile git+https://github.com/huggingface/parler-tts.git
+      - if: matrix.kind == 'piper'
+        run: pip install -q piper-tts soundfile huggingface_hub
+      - run: python urdu_sample.py ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'urdu-${{ matrix.kind }}', path: out/}
